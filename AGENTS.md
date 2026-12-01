@@ -55,7 +55,6 @@ Utilidades:
 
 ```
 AGENTS.md                  # este archivo
-CLAUDE.md                  # apunta a AGENTS.md
 .ai/project-context.md     # stack, arquitectura, estándares (fuente de verdad técnica)
 .ai/current                # spec activa
 .claude/commands/          # comandos del flujo
