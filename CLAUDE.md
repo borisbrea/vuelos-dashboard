@@ -71,8 +71,10 @@ backend/  frontend/        # código
   aplicará un límite global interno de 200 búsquedas para ambos usuarios. Las búsquedas
   idénticas pueden reutilizar caché por una hora; no usar `no_cache=true`.
 - Una búsqueda de ida y vuelta puede requerir una consulta inicial y otra con
-  `departure_token`. El MVP limitará el seguimiento a un solo candidato por actualización;
-  no debe presentar ese precio como el mínimo garantizado de todas las combinaciones.
+  `departure_token`. El MVP guarda el menor precio entre todas las opciones de la consulta
+  inicial y usa a lo sumo una consulta con `departure_token`, sobre la opción más barata; el
+  precio es el mínimo entre las opciones que devuelve el proveedor, no entre todas las
+  combinaciones posibles.
 - MVP local: actualización manual de un seguimiento por vez, sin scheduler ni reintentos
   automáticos. Las pruebas usan fixtures y nunca llaman a SerpApi.
 - Etapas: (1) proveedor, validación, cuota e historial normalizado; (2) API y dashboard local

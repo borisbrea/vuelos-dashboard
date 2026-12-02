@@ -14,7 +14,9 @@ compartido de cuota y no generar ni conservar precios cuando el proveedor falla.
 - Proveedor detrás de `FlightPriceProvider`; SerpApi solo se implementa en `providers/`.
 - Actualización manual de un seguimiento por operación. No hay scheduler en esta etapa.
 - Límite interno compartido de 200 búsquedas exitosas por período mensual para la aplicación.
-- Un máximo de una consulta de regreso mediante `departure_token` por actualización de ida y vuelta.
+- Ida y vuelta: el precio guardado es el menor entre todas las opciones devueltas por la consulta
+  inicial. Máximo una consulta adicional con `departure_token`, solo sobre la opción más barata,
+  para obtener o confirmar el detalle del regreso.
 - Snapshots normalizados, append-only y con fecha UTC; no guardar la respuesta JSON cruda.
 - Tests con fixtures simuladas, sin llamadas de red ni consumo de cuota real.
 
@@ -31,8 +33,9 @@ compartido de cuota y no generar ni conservar precios cuando el proveedor falla.
 1. Una persona registra un seguimiento de vuelo con ruta, fechas y preferencias básicas.
 2. La persona solicita actualizar un seguimiento; el sistema verifica el presupuesto antes
    de consultar al proveedor.
-3. Para ida y vuelta, el sistema obtiene opciones de ida y consulta el regreso de un único
-   candidato; registra el precio y los datos normalizados disponibles.
+3. Para ida y vuelta, el sistema obtiene las opciones de la consulta inicial, elige la de menor
+   precio, consulta su regreso con `departure_token` si hace falta y registra el precio y los
+   datos normalizados disponibles.
 4. Si el proveedor falla, la respuesta es inválida o no queda presupuesto suficiente, el
    sistema informa el error y conserva intacto el historial existente.
 
@@ -44,10 +47,10 @@ compartido de cuota y no generar ni conservar precios cuando el proveedor falla.
   adaptador en `providers/` conoce parámetros, respuestas y credenciales de SerpApi.
 - **AC-3:** Una actualización de solo ida realiza como máximo una búsqueda. Una actualización
   de ida y vuelta realiza como máximo una búsqueda inicial y una búsqueda con el token de
-  un único candidato de ida.
+  la opción de menor precio.
 - **AC-4:** Antes de iniciar la actualización, el sistema confirma que el presupuesto interno
   compartido permite cubrir el máximo de búsquedas de esa operación. Al alcanzar 200 búsquedas
-  exitosas en el período configurado, bloquea nuevas consultas y reporta que se agotó el límite.
+  exitosas en el período de facturación vigente, bloquea nuevas consultas y reporta que se agotó el límite.
 - **AC-5:** Cada respuesta válida guarda un snapshot append-only con precio en unidades
   decimales seguras (sin `float`), moneda, proveedor y `fetched_at` UTC; guarda aerolínea,
   escalas y nivel de precio cuando el proveedor los devuelve. No guarda JSON crudo.
@@ -57,6 +60,12 @@ compartido de cuota y no generar ni conservar precios cuando el proveedor falla.
   consultas programadas ni reintentos automáticos.
 - **AC-8:** Los tests cubren los criterios de aceptación con nombres que referencian su AC,
   usan almacenamiento aislado y fixtures simuladas, y fallan ante cualquier acceso de red.
+- **AC-9:** En ida y vuelta, el precio guardado es el menor entre todas las opciones de la
+  respuesta inicial, sin depender de su orden. Se etiqueta como precio mínimo entre las opciones
+  devueltas por el proveedor, no como mínimo absoluto de todas las combinaciones posibles.
+- **AC-10:** El período de cuota inicia en el día de renovación configurado
+  (`SERPAPI_RENEWAL_DAY`, entre 1 y 28, por defecto 1, calculado en UTC). Las búsquedas de
+  períodos anteriores no cuentan para el período vigente.
 
 ## Restricciones
 
@@ -71,11 +80,17 @@ compartido de cuota y no generar ni conservar precios cuando el proveedor falla.
 
 ## Preguntas abiertas
 
-- [PREGUNTA] Para ida y vuelta se propone ordenar la respuesta inicial por precio, seguir
-  un único candidato y etiquetar el snapshot como el precio de ese candidato, no como el
-  mínimo garantizado de todas las combinaciones posibles. ¿Confirmas esta interpretación?
-- [PREGUNTA] ¿El límite de 200 debe reiniciarse por mes calendario UTC o alinearse con la
-  fecha de renovación real de la cuenta SerpApi?
+- [VERIFICAR en /plan] Que el `price` de cada opción de la consulta inicial de ida y vuelta sea
+  el precio total del viaje, de modo que el mínimo entre opciones sirva como precio de ida y
+  vuelta y la consulta con `departure_token` solo aporte detalle. La documentación oficial
+  (consultada 2026-12-01) no lo especifica; se resuelve con una única búsqueda real autorizada
+  (tarea T0 del plan). Si el `price` fuera solo del tramo de ida, hay que corregir AC-3 y AC-9.
+
+## Decisiones confirmadas
+
+- Ida y vuelta: se guarda el menor precio entre todas las opciones devueltas (2026-12-01).
+- El límite de 200 se reinicia según la fecha de renovación de la cuenta SerpApi, que es el
+  día 1 de cada mes (2026-12-01). Coincide con el valor por defecto de `SERPAPI_RENEWAL_DAY`.
 
 ## Etapas previstas del MVP
 
